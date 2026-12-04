@@ -541,6 +541,14 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helve
       <button class="btn btn-secondary" onclick="exportExcelRange()" style="margin-left:auto">Export Excel</button>
     </div>
 
+    <!-- Report pre Čínu -->
+    <div class="export-bar" id="chinaBar" style="flex-wrap:wrap">
+      <label style="font-weight:600;font-size:14px">Report pre Čínu (Sales Process Data):</label>
+      <select id="chinaMonth" onchange="updateChinaHint()" style="padding:8px 12px;border:2px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit"></select>
+      <button class="btn btn-secondary" id="chinaBtn" onclick="exportChinaReport()" style="margin-left:auto">Stiahnuť report pre Čínu</button>
+      <div id="chinaHint" style="flex-basis:100%;font-size:12px;color:var(--text-muted,#888)"></div>
+    </div>
+
     <div class="stats-row" id="statsRow"></div>
     <div id="trackingSection"></div>
     <div style="margin-top:16px" id="dealerTable"></div>
@@ -753,6 +761,7 @@ function showAdmin() {
   document.getElementById('headerDealer').textContent = 'ADMIN';
 
   populateWeekSelects();
+  populateChinaMonths();
   loadAdminData();
 }
 
@@ -1588,6 +1597,190 @@ async function exportExcelRange() {
 }
 
 // ── Toast ──
+
+// ── Report pre Čínu (Sales Process Data) ──
+// Týždeň patrí do mesiaca, v ktorom má pondelok (rozhodnutie Adriana 4.12.2026).
+// Poradie a mená dílerov podľa čínskej šablóny Sales_Process_Data_Template.
+const CN_DEALERS = [
+  ['OSK0130', 'Auto Becchi, s.r.o.'], ['OSK0170', 'ALBEX PLUS, s.r.o.'], ['OSK0160', 'AUTO SWAM s.r.o.'],
+  ['OSK0050', 'AUTO VIBA, s.r.o.'], ['OSK0140', 'AUTO - RÁCZ s.r.o.'], ['OSK0030', 'Autoservis Béhr a Béhr s.r.o'],
+  ['OSK0021', 'Autoštýl, a.s. (Bratislava)'], ['OSK0020', 'Autoštýl, a.s. (Trenčín)'], ['OSK0190', 'Autoteam, s. r.o.'],
+  ['OSK0040', 'AUTOVENDY SLOVAKIA, s.r.o.'], ['OSK0180', 'Benrox Plus s.r.o.'], ['OSK0010', 'BUILT, spol. s r.o. (Prešov)'],
+  ['OSK0011', 'BUILT, spol. s r.o. (Košice)'], ['OSK0210', 'EKOAUTO s.r.o.'], ['OSK0120', 'FINAL-CD Bratislava, spol s.r.o.'],
+  ['OSK0060', 'J.M.MARTIN SPOL.S.R.O.'], ['OSK0080', 'LION CAR, S.R.O.'], ['OSK0100', 'M.A.N. SLOVENSKO s.r.o.'],
+  ['OSK0150', 'MOTORBOX s.r.o. (Tovarníky)'], ['OSK0151', 'MOTORBOX s.r.o. (Bojnice)'], ['OSK0200', 'PETRO CARS, s.r.o.'],
+  ['OSK0090', 'UNICAR, s.r.o.'], ['OSK0110', 'WINKLER, s.r.o.'],
+];
+const CN_MODELS = [
+  ['O5 ICE', 'omoda5'], ['O5 EV', 'omoda5_ev'], ['O5 HEV', 'omoda5_shsh'], ['J5 EV', 'jaecoo5_ev'], ['J5 HEV', 'jaecoo5_hev'],
+  ['O7 ICE', 'omoda7'], ['O7 PHEV', 'omoda7_shsp'], ['J7 ICE', 'jaecoo7'], ['J7 HEV', 'jaecoo7_shsh'], ['J7 PHEV', 'jaecoo7_shsp'],
+  ['O9 PHEV', 'omoda9_shs'], ['J8 PHEV', 'jaecoo8_shsp'], ['J5 ICE', 'jaecoo5'],
+];
+const CN_MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const CN_MONTHS_SK = ['január','február','marec','apríl','máj','jún','júl','august','september','október','november','december'];
+
+function isoMonday(year, week) {
+  const jan4 = new Date(year, 0, 4);
+  const mon = new Date(jan4);
+  mon.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (week - 1) * 7);
+  return mon;
+}
+function chinaWeeksOfMonth(year, month) {
+  const out = [];
+  for (let w = 1; w <= 53; w++) {
+    const mon = isoMonday(year, w);
+    if (mon.getFullYear() === year && mon.getMonth() === month) {
+      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+      out.push({ key: `${year}_CW${String(w).padStart(2, '0')}`, week: w, mon, sun });
+    }
+  }
+  return out;
+}
+function populateChinaMonths() {
+  const sel = document.getElementById('chinaMonth');
+  if (!sel) return;
+  const now = new Date(), opts = [];
+  for (let k = 0; k < 12; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+    opts.push(`<option value="${d.getFullYear()}-${d.getMonth()}">${CN_MONTHS_SK[d.getMonth()]} ${d.getFullYear()}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  // pred 10. dňom mesiaca ponúkni predvolene minulý mesiac
+  if (now.getDate() < 10 && sel.options.length > 1) sel.selectedIndex = 1;
+  updateChinaHint();
+}
+function updateChinaHint() {
+  const [y, m] = document.getElementById('chinaMonth').value.split('-').map(Number);
+  const ws = chinaWeeksOfMonth(y, m);
+  const f = d => `${d.getDate()}.${d.getMonth() + 1}.`;
+  document.getElementById('chinaHint').textContent =
+    ws.map((w, i) => `week ${i + 1} = T${w.week} (${f(w.mon)}–${f(w.sun)})`).join(' · ');
+}
+
+const CN_COL = i => XLSX.utils.encode_col(i);
+const CN_BORDER = { top: { style: 'thin', color: { rgb: 'BFBFBF' } }, bottom: { style: 'thin', color: { rgb: 'BFBFBF' } },
+  left: { style: 'thin', color: { rgb: 'BFBFBF' } }, right: { style: 'thin', color: { rgb: 'BFBFBF' } } };
+const CN_HEAD = { font: { bold: true, name: 'Arial', sz: 10 }, fill: { fgColor: { rgb: 'DDEBF7' } },
+  alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: CN_BORDER };
+const CN_CELL = { font: { name: 'Arial', sz: 10 }, alignment: { horizontal: 'center', vertical: 'center' }, border: CN_BORDER };
+const CN_NAME = { font: { name: 'Arial', sz: 10 }, alignment: { horizontal: 'left', vertical: 'center' }, border: CN_BORDER };
+const CN_TOT = { font: { bold: true, name: 'Arial', sz: 10 }, fill: { fgColor: { rgb: 'F2F2F2' } },
+  alignment: { horizontal: 'center', vertical: 'center' }, border: CN_BORDER };
+const CN_MISS = { font: { name: 'Arial', sz: 10 }, fill: { fgColor: { rgb: 'FFF2CC' } }, alignment: { horizontal: 'center' }, border: CN_BORDER };
+
+// Jeden hárok v jednotnom rozložení (podľa „week 1" čínskej šablóny).
+// weekData: objekt dílerov z Firebase, alebo null pre hárok Month (vzorce zo všetkých týždňov).
+function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
+  const ws = {};
+  const put = (r, c, v, s) => {
+    const a = CN_COL(c) + (r + 1);
+    if (v && typeof v === 'object' && v.f) ws[a] = { t: 'n', f: v.f, s };
+    else if (typeof v === 'number') ws[a] = { t: 'n', v, s };
+    else ws[a] = { t: 's', v: v == null ? '' : String(v), s };
+  };
+  const H = ['Dealer Code', 'Dealer Name'];
+  // hlavička — riadky 1–3
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 17 + CN_MODELS.length; c++) put(r, c, '', CN_HEAD);
+  put(0, 0, H[0], CN_HEAD); put(0, 1, H[1], CN_HEAD); put(0, 2, title, CN_HEAD); put(0, 16, 'Market Share', CN_HEAD);
+  put(1, 2, 'Target', CN_HEAD); put(1, 5, 'Leads', CN_HEAD); put(1, 8, 'Total Track', CN_HEAD);
+  put(1, 9, 'Showroom\ntraffic', CN_HEAD); put(1, 10, 'Test driving', CN_HEAD); put(1, 11, 'New Contract', CN_HEAD);
+  put(1, 13, 'Total Contract', CN_HEAD); put(1, 15, 'New Regis', CN_HEAD);
+  put(1, 17, 'New contracts by model (retail + fleet)', CN_HEAD);
+  put(2, 2, 1, CN_HEAD); put(2, 3, '10？%', CN_HEAD); put(2, 4, '10？%', CN_HEAD);
+  put(2, 5, 'From Distributer', CN_HEAD); put(2, 6, 'From Dealers', CN_HEAD); put(2, 7, 'Track', CN_HEAD);
+  put(2, 11, 'Retail', CN_HEAD); put(2, 12, 'Fleet', CN_HEAD); put(2, 13, 'Retail', CN_HEAD); put(2, 14, 'Fleet', CN_HEAD);
+  CN_MODELS.forEach(([lab], i) => put(2, 17 + i, lab, CN_HEAD));
+
+  const firstRow = 4, lastRow = firstRow + CN_DEALERS.length - 1;   // Excel riadky 4..26
+  const prev = sheetNames.slice(0, sheetIdx);                       // predošlé týždne mesiaca
+  const sumOver = (col, row) => ({ f: sheetNames.map(n => `'${n}'!${col}${row}`).join('+') });
+  const missing = [];
+  CN_DEALERS.forEach(([code, dname], i) => {
+    const r = firstRow - 1 + i, xr = r + 1;
+    put(r, 0, i + 1, CN_CELL); put(r, 1, dname, CN_NAME);
+    for (let c = 2; c <= 16; c++) put(r, c, '', CN_CELL);
+    if (weekData) {
+      const d = weekData[code];
+      if (d) {
+        put(r, 6, d.dealerLeads || 0, CN_CELL);
+        put(r, 9, d.totalNav || 0, CN_CELL); put(r, 10, d.totalTJ || 0, CN_CELL);
+        put(r, 11, d.totalObjR || 0, CN_CELL); put(r, 12, d.totalObjF || 0, CN_CELL);
+      } else {
+        missing.push(dname);
+        [6, 9, 10, 11, 12].forEach(c => put(r, c, '', CN_MISS));
+      }
+      // Total Contract = súčet New Contract od začiatku mesiaca
+      const refs = [...prev, name];
+      put(r, 13, { f: refs.map(n => `'${n}'!L${xr}`).join('+') }, CN_CELL);
+      put(r, 14, { f: refs.map(n => `'${n}'!M${xr}`).join('+') }, CN_CELL);
+    } else {
+      put(r, 6, sumOver('G', xr), CN_CELL); put(r, 9, sumOver('J', xr), CN_CELL); put(r, 10, sumOver('K', xr), CN_CELL);
+      put(r, 11, sumOver('L', xr), CN_CELL); put(r, 12, sumOver('M', xr), CN_CELL);
+      put(r, 13, { f: `L${xr}` }, CN_CELL); put(r, 14, { f: `M${xr}` }, CN_CELL);
+    }
+  });
+  // súčtový riadok
+  const tr = lastRow;  // index (0-based) riadku 27
+  put(tr, 0, '', CN_TOT); put(tr, 1, 'TOTAL', CN_TOT);
+  for (let c = 2; c <= 16; c++) put(tr, c, '', CN_TOT);
+  [5, 6, 7, 8, 9, 10, 11, 12, 13, 14].forEach(c => put(tr, c, { f: `SUM(${CN_COL(c)}${firstRow}:${CN_COL(c)}${lastRow})` }, CN_TOT));
+  CN_MODELS.forEach(([, id], i) => {
+    const c = 17 + i;
+    if (weekData) {
+      let s = 0;
+      Object.values(weekData).forEach(d => { const v = d.models && d.models[id]; if (v) s += (v.objR ?? v.obj ?? 0) + (v.objF ?? 0); });
+      put(tr, c, s, CN_TOT);
+    } else put(tr, c, sumOver(CN_COL(c), tr + 1), CN_TOT);
+  });
+  // vysvetlivka ako v šablóne
+  put(tr + 8, 5, 'Track: means the customer who come from the leads invited store visit\nTotal Track: total physical store visit\nFleet: means wholesale customers order', { font: { name: 'Arial', sz: 9 }, alignment: { wrapText: true, vertical: 'top' } });
+  if (weekData && missing.length) put(tr + 2, 1, `Not reported this week: ${missing.length} dealer(s)`, { font: { name: 'Arial', sz: 9, italic: true, color: { rgb: '9C6500' } } });
+
+  ws['!ref'] = `A1:${CN_COL(16 + CN_MODELS.length)}${tr + 12}`;
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 2, c: 0 } }, { s: { r: 0, c: 1 }, e: { r: 2, c: 1 } }, { s: { r: 0, c: 2 }, e: { r: 0, c: 15 } },
+    { s: { r: 0, c: 16 }, e: { r: 2, c: 16 } }, { s: { r: 1, c: 2 }, e: { r: 1, c: 4 } }, { s: { r: 1, c: 5 }, e: { r: 1, c: 7 } },
+    { s: { r: 1, c: 8 }, e: { r: 2, c: 8 } }, { s: { r: 1, c: 9 }, e: { r: 2, c: 9 } }, { s: { r: 1, c: 10 }, e: { r: 2, c: 10 } },
+    { s: { r: 1, c: 11 }, e: { r: 1, c: 12 } }, { s: { r: 1, c: 13 }, e: { r: 1, c: 14 } }, { s: { r: 1, c: 15 }, e: { r: 2, c: 15 } },
+    { s: { r: 0, c: 17 }, e: { r: 1, c: 16 + CN_MODELS.length } },
+    { s: { r: tr + 8, c: 5 }, e: { r: tr + 11, c: 15 } },
+  ];
+  ws['!cols'] = [{ wch: 7 }, { wch: 30 }, ...Array(15).fill({ wch: 10 }), ...CN_MODELS.map(() => ({ wch: 8 }))];
+  ws['!rows'] = [{ hpt: 18 }, { hpt: 30 }, { hpt: 30 }];
+  return { ws, missing };
+}
+
+async function exportChinaReport() {
+  const [y, m] = document.getElementById('chinaMonth').value.split('-').map(Number);
+  const weeks = chinaWeeksOfMonth(y, m);
+  const btn = document.getElementById('chinaBtn');
+  btn.disabled = true; btn.textContent = 'Pripravujem…';
+  try {
+    const snaps = await Promise.all(weeks.map(w => db.ref(`showroom_traffic/${w.key}`).once('value')));
+    const names = weeks.map((w, i) => `week ${i + 1}`);
+    const wb = XLSX.utils.book_new();
+    const f = d => `${d.getDate()}.${d.getMonth() + 1}.`;
+    let report = [];
+    weeks.forEach((w, i) => {
+      const data = snaps[i].val();
+      const title = `${CN_MONTHS_EN[m]} ${y} · week ${i + 1} · CW${w.week} (${f(w.mon)}–${f(w.sun)}${w.sun.getFullYear()})`;
+      const { ws, missing } = buildChinaSheet(names[i], data || {}, names, i, title);
+      XLSX.utils.book_append_sheet(wb, ws, names[i]);
+      if (!data) report.push(`T${w.week}: bez dát`);
+      else if (missing.length) report.push(`T${w.week}: chýba ${missing.length} díler(ov)`);
+    });
+    const { ws } = buildChinaSheet('Month', null, names, names.length, `${CN_MONTHS_EN[m]} ${y} · month total (${names.length} weeks)`);
+    XLSX.utils.book_append_sheet(wb, ws, 'Month');
+    XLSX.writeFile(wb, `Sales_Process_Data_${CN_MONTHS_EN[m].slice(0, 3).toLowerCase()}${String(y).slice(2)}.xlsx`);
+    showToast(report.length ? 'Stiahnuté · ' + report.join(' · ') : 'Report pre Čínu stiahnutý', report.length ? '' : 'success');
+  } catch (err) {
+    console.error(err);
+    showToast('Report sa nepodarilo pripraviť: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Stiahnuť report pre Čínu';
+  }
+}
+
 function showToast(msg, type = '') {
   const t = document.getElementById('toast');
   t.textContent = msg;
