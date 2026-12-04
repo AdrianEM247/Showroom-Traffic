@@ -1693,7 +1693,7 @@ function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
 
   const firstRow = 4, lastRow = firstRow + CN_DEALERS.length - 1;   // Excel riadky 4..26
   const prev = sheetNames.slice(0, sheetIdx);                       // predošlé týždne mesiaca
-  const sumOver = (col, row) => ({ f: sheetNames.map(n => `'${n}'!${col}${row}`).join('+') });
+  const sumOver = (col, row) => ({ f: sheetNames.map(n => `N('${n}'!${col}${row})`).join('+') });
   const missing = [];
   CN_DEALERS.forEach(([code, dname], i) => {
     const r = firstRow - 1 + i, xr = r + 1;
@@ -1711,12 +1711,12 @@ function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
       }
       // Total Contract = súčet New Contract od začiatku mesiaca
       const refs = [...prev, name];
-      put(r, 13, { f: refs.map(n => `'${n}'!L${xr}`).join('+') }, CN_CELL);
-      put(r, 14, { f: refs.map(n => `'${n}'!M${xr}`).join('+') }, CN_CELL);
+      put(r, 13, { f: refs.map(n => `N('${n}'!L${xr})`).join('+') }, CN_CELL);
+      put(r, 14, { f: refs.map(n => `N('${n}'!M${xr})`).join('+') }, CN_CELL);
     } else {
       put(r, 6, sumOver('G', xr), CN_CELL); put(r, 9, sumOver('J', xr), CN_CELL); put(r, 10, sumOver('K', xr), CN_CELL);
       put(r, 11, sumOver('L', xr), CN_CELL); put(r, 12, sumOver('M', xr), CN_CELL);
-      put(r, 13, { f: `L${xr}` }, CN_CELL); put(r, 14, { f: `M${xr}` }, CN_CELL);
+      put(r, 13, { f: `N(L${xr})` }, CN_CELL); put(r, 14, { f: `N(M${xr})` }, CN_CELL);
     }
   });
   // súčtový riadok
