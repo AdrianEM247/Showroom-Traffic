@@ -1671,7 +1671,7 @@ const CN_MISS = { font: { name: 'Arial', sz: 10 }, fill: { fgColor: { rgb: 'FFF2
 
 // Jeden hárok v jednotnom rozložení (podľa „week 1" čínskej šablóny).
 // weekData: objekt dílerov z Firebase, alebo null pre hárok Month (vzorce zo všetkých týždňov).
-function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
+function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title, pending) {
   const ws = {};
   const put = (r, c, v, s) => {
     const a = CN_COL(c) + (r + 1);
@@ -1701,8 +1701,10 @@ function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
     put(r, 0, i + 1, CN_CELL); put(r, 1, dname, CN_NAME);
     for (let c = 2; c <= 16; c++) put(r, c, '', CN_CELL);
     if (weekData) {
-      const d = weekData[code];
-      if (d) {
+      const d = pending ? null : weekData[code];
+      if (pending) {
+        // týždeň ešte neskončil — nechať prázdne, bez žltej
+      } else if (d) {
         put(r, 6, d.dealerLeads || 0, CN_CELL);
         put(r, 9, d.totalNav || 0, CN_CELL); put(r, 10, d.totalTJ || 0, CN_CELL);
         put(r, 11, d.totalObjR || 0, CN_CELL); put(r, 12, d.totalObjF || 0, CN_CELL);
@@ -1729,13 +1731,14 @@ function buildChinaSheet(name, weekData, sheetNames, sheetIdx, title) {
     const c = 17 + i;
     if (weekData) {
       let s = 0;
-      Object.values(weekData).forEach(d => { const v = d.models && d.models[id]; if (v) s += (v.objR ?? v.obj ?? 0) + (v.objF ?? 0); });
+      if (!pending) Object.values(weekData).forEach(d => { const v = d.models && d.models[id]; if (v) s += (v.objR ?? v.obj ?? 0) + (v.objF ?? 0); });
       put(tr, c, s, CN_TOT);
     } else put(tr, c, sumOver(CN_COL(c), tr + 1), CN_TOT);
   });
   // vysvetlivka ako v šablóne
   put(tr + 8, 5, 'Track: means the customer who come from the leads invited store visit\nTotal Track: total physical store visit\nFleet: means wholesale customers order', { font: { name: 'Arial', sz: 9 }, alignment: { wrapText: true, vertical: 'top' } });
-  if (weekData && missing.length) put(tr + 2, 1, `Not reported this week: ${missing.length} dealer(s)`, { font: { name: 'Arial', sz: 9, italic: true, color: { rgb: '9C6500' } } });
+  if (pending) put(tr + 2, 1, 'Week not finished yet', { font: { name: 'Arial', sz: 9, italic: true, color: { rgb: '8A8A8A' } } });
+  if (weekData && !pending && missing.length) put(tr + 2, 1, `Not reported this week: ${missing.length} dealer(s)`, { font: { name: 'Arial', sz: 9, italic: true, color: { rgb: '9C6500' } } });
 
   ws['!ref'] = `A1:${CN_COL(16 + CN_MODELS.length)}${tr + 12}`;
   ws['!merges'] = [
@@ -1762,12 +1765,15 @@ async function exportChinaReport() {
     const wb = XLSX.utils.book_new();
     const f = d => `${d.getDate()}.${d.getMonth() + 1}.`;
     let report = [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
     weeks.forEach((w, i) => {
+      const pending = w.sun >= today;
       const data = snaps[i].val();
       const title = `${CN_MONTHS_EN[m]} ${y} · week ${i + 1} · CW${w.week} (${f(w.mon)}–${f(w.sun)}${w.sun.getFullYear()})`;
-      const { ws, missing } = buildChinaSheet(names[i], data || {}, names, i, title);
+      const { ws, missing } = buildChinaSheet(names[i], data || {}, names, i, title, pending);
       XLSX.utils.book_append_sheet(wb, ws, names[i]);
-      if (!data) report.push(`T${w.week}: bez dát`);
+      if (pending) report.push(`T${w.week}: ešte neskončil`);
+      else if (!data) report.push(`T${w.week}: bez dát`);
       else if (missing.length) report.push(`T${w.week}: chýba ${missing.length} díler(ov)`);
     });
     const { ws } = buildChinaSheet('Month', null, names, names.length, `${CN_MONTHS_EN[m]} ${y} · month total (${names.length} weeks)`);
