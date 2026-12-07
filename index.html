@@ -1599,7 +1599,7 @@ async function exportExcelRange() {
 // ── Toast ──
 
 // ── Report pre Čínu (Sales Process Data) ──
-// Týždeň patrí do mesiaca, v ktorom má pondelok (rozhodnutie Adriana 4.12.2026).
+// Týždeň patrí do mesiaca, v ktorom má väčšinu dní = štvrtok (Adrian 7.12.2026: T49 30.11.–6.12. je week 1 decembra).
 // Poradie a mená dílerov podľa čínskej šablóny Sales_Process_Data_Template.
 const CN_DEALERS = [
   ['OSK0130', 'Auto Becchi, s.r.o.'], ['OSK0170', 'ALBEX PLUS, s.r.o.'], ['OSK0160', 'AUTO SWAM s.r.o.'],
@@ -1629,7 +1629,8 @@ function chinaWeeksOfMonth(year, month) {
   const out = [];
   for (let w = 1; w <= 53; w++) {
     const mon = isoMonday(year, w);
-    if (mon.getFullYear() === year && mon.getMonth() === month) {
+    const thu = new Date(mon); thu.setDate(mon.getDate() + 3);
+    if (thu.getFullYear() === year && thu.getMonth() === month) {
       const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
       out.push({ key: `${year}_CW${String(w).padStart(2, '0')}`, week: w, mon, sun });
     }
